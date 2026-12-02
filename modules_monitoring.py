@@ -113,6 +113,8 @@ class SysHealth:
         procs = []
         for p in psutil.process_iter(["pid", "name", "username", "cpu_percent", "memory_info"]):
             try:
+                if not p.info.get("pid"):
+                    continue
                 procs.append(
                     ProcInfo(
                         pid=p.info["pid"],

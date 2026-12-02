@@ -94,6 +94,7 @@ class GlobalHotkey:
 
 
 import sqlite3
+from contextlib import closing
 from pathlib import Path
 from typing import List, Optional, Dict, Any
 import json
@@ -161,7 +162,7 @@ class Storage:
         return sqlite3.connect(self.path)
 
     def _init_db(self):
-        with self._conn() as conn:
+        with closing(self._conn()) as conn:
             c = conn.cursor()
             c.execute("""
             CREATE TABLE IF NOT EXISTS clipboard(
@@ -234,7 +235,7 @@ class Storage:
 
     def add_note(self, title: str, body: str, tags: str):
         now = time.time()
-        with self._conn() as conn:
+        with closing(self._conn()) as conn:
             conn.execute(
                 "INSERT INTO notes(title, body, tags, created_at, updated_at) VALUES (?,?,?,?,?)",
                 (title, body, tags, now, now),
@@ -248,7 +249,7 @@ class Storage:
         if tags is not None: fields["tags"] = tags
         fields["updated_at"] = time.time()
         keys = ", ".join([f"{k}=?" for k in fields.keys()])
-        with self._conn() as conn:
+        with closing(self._conn()) as conn:
             conn.execute(f"UPDATE notes SET {keys} WHERE id=?", list(fields.values()) + [note_id])
             conn.commit()
 
@@ -261,23 +262,29 @@ class Storage:
         sql += " ORDER BY updated_at DESC LIMIT ?"
         args.append(limit)
         conn = self._conn()
-        conn.row_factory = sqlite3.Row
-        return conn.execute(sql, args).fetchall()
+        try:
+            conn.row_factory = sqlite3.Row
+            return conn.execute(sql, args).fetchall()
+        finally:
+            conn.close()
 
     def set_api_key(self, provider: str, key: str):
         encrypted_key = self._encrypt_data(key)
-        with self._conn() as conn:
+        with closing(self._conn()) as conn:
             conn.execute("INSERT OR REPLACE INTO api_keys(provider, key, updated_at) VALUES (?, ?, ?)",
                          (provider, encrypted_key, time.time()))
             conn.commit()
 
     def get_api_key(self, provider: str):
         conn = self._conn()
-        conn.row_factory = sqlite3.Row
-        row = conn.execute("SELECT key, provider FROM api_keys WHERE provider=?", (provider,)).fetchone()
-        if row:
-            return self._decrypt_data(row["key"])
-        return None
+        try:
+            conn.row_factory = sqlite3.Row
+            row = conn.execute("SELECT key, provider FROM api_keys WHERE provider=?", (provider,)).fetchone()
+            if row:
+                return self._decrypt_data(row["key"])
+            return None
+        finally:
+            conn.close()
 
     def list_quicklinks(self, q: str = "", limit: int = 50):
         sql = "SELECT * FROM quicklinks"
@@ -288,11 +295,14 @@ class Storage:
         sql += " ORDER BY created_at DESC LIMIT ?"
         args.append(limit)
         conn = self._conn()
-        conn.row_factory = sqlite3.Row
-        return conn.execute(sql, args).fetchall()
+        try:
+            conn.row_factory = sqlite3.Row
+            return conn.execute(sql, args).fetchall()
+        finally:
+            conn.close()
 
     def replace_file_index(self, records: List[tuple]):
-        with self._conn() as conn:
+        with closing(self._conn()) as conn:
             conn.execute("DELETE FROM file_index")
             if records:
                 conn.executemany(
@@ -310,14 +320,20 @@ class Storage:
         sql += " ORDER BY name LIMIT ?"
         args.append(limit)
         conn = self._conn()
-        conn.row_factory = sqlite3.Row
-        return conn.execute(sql, args).fetchall()
+        try:
+            conn.row_factory = sqlite3.Row
+            return conn.execute(sql, args).fetchall()
+        finally:
+            conn.close()
 
     def get_app_by_alias(self, alias: str):
         conn = self._conn()
-        conn.row_factory = sqlite3.Row
-        row = conn.execute("SELECT * FROM apps WHERE alias=?", (alias,)).fetchone()
-        return dict(row) if row else None
+        try:
+            conn.row_factory = sqlite3.Row
+            row = conn.execute("SELECT * FROM apps WHERE alias=?", (alias,)).fetchone()
+            return dict(row) if row else None
+        finally:
+            conn.close()
 
     def list_apps(self, q: str = "", limit: int = 50):
         sql = "SELECT * FROM apps"
@@ -328,12 +344,15 @@ class Storage:
         sql += " ORDER BY name LIMIT ?"
         args.append(limit)
         conn = self._conn()
-        conn.row_factory = sqlite3.Row
-        return conn.execute(sql, args).fetchall()
+        try:
+            conn.row_factory = sqlite3.Row
+            return conn.execute(sql, args).fetchall()
+        finally:
+            conn.close()
 
     def add_app(self, name: str, path: str, alias: str = None):
         now = time.time()
-        with self._conn() as conn:
+        with closing(self._conn()) as conn:
             if alias:
                 conn.execute(
                     "INSERT OR REPLACE INTO apps(name, path, alias, created_at) VALUES (?, ?, ?, ?)",
@@ -349,14 +368,14 @@ class Storage:
             conn.commit()
 
     def clear_app_cache(self):
-        with self._conn() as conn:
+        with closing(self._conn()) as conn:
             conn.execute("DELETE FROM apps WHERE alias IS NULL")
             conn.commit()
     
     def add_clip(self, kind: str, content: bytes, metadata: dict = None):
         now = time.time()
         metadata_json = json.dumps(metadata) if metadata else "{}"
-        with self._conn() as conn:
+        with closing(self._conn()) as conn:
             conn.execute(
                 "INSERT INTO clipboard(kind, content, metadata, created_at) VALUES (?, ?, ?, ?)",
                 (kind, content, metadata_json, now)
@@ -371,7 +390,7 @@ class Storage:
             args.append(f"%{q}%")
         sql += " ORDER BY created_at DESC LIMIT ?"
         args.append(limit)
-        with self._conn() as conn:
+        with closing(self._conn()) as conn:
             conn.row_factory = sqlite3.Row
             return conn.execute(sql, args).fetchall()
     
@@ -383,19 +402,19 @@ class Storage:
             args.extend([f"%{q}%", f"%{q}%", f"%{q}%"])
         sql += " ORDER BY created_at DESC LIMIT ?"
         args.append(limit)
-        with self._conn() as conn:
+        with closing(self._conn()) as conn:
             conn.row_factory = sqlite3.Row
             return conn.execute(sql, args).fetchall()
     
     def get_snippet_by_trigger(self, trigger: str):
-        with self._conn() as conn:
+        with closing(self._conn()) as conn:
             conn.row_factory = sqlite3.Row
             row = conn.execute("SELECT * FROM snippets WHERE trigger=?", (trigger,)).fetchone()
             return dict(row) if row else None
     
     def add_quicklink(self, name: str, target: str, kind: str, category: str = "", args: str = "", icon: str = "", hotkey: str = None):
         now = time.time()
-        with self._conn() as conn:
+        with closing(self._conn()) as conn:
             conn.execute(
                 "INSERT INTO quicklinks(name, target, kind, category, args, icon, hotkey, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
                 (name, target, kind, category, args, icon, hotkey, now)

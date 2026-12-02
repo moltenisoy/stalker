@@ -180,6 +180,12 @@ class FileIndexer:
         else:
             log("FileIndexer: Resumed")
 
+    def stop(self):
+        self.paused = True
+        if getattr(self, "_thread", None) and self._thread.is_alive():
+            self._thread.join(timeout=5)
+        self._stop_watchdog()
+
     def _build_index(self):
         if self.paused:
             return

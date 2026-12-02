@@ -76,7 +76,8 @@ def test_full_file_indexing_flow():
         # Test that new indexer instance loads config
         indexer2 = FileIndexer(storage=storage, config=config)
         assert indexer2.roots == [str(test_dir)]
-        
+
+        indexer.stop()
         print("✓ test_full_file_indexing_flow passed")
 
 
@@ -112,7 +113,8 @@ def test_multiple_roots():
         names = [r["name"] for r in results]
         assert "file1.txt" in names
         assert "file2.txt" in names
-        
+
+        indexer.stop()
         print("✓ test_multiple_roots passed")
 
 
@@ -170,7 +172,8 @@ def test_incremental_root_management():
         assert "file1.txt" in names
         assert "file3.txt" in names
         assert "file2.txt" not in names
-        
+
+        indexer.stop()
         print("✓ test_incremental_root_management passed")
 
 

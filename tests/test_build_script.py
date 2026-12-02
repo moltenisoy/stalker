@@ -90,7 +90,7 @@ def test_build_script_exists():
     assert build_script.exists(), "build_exe.py should exist"
     
     # Verify main function exists
-    content = build_script.read_text()
+    content = build_script.read_text(encoding="utf-8")
     assert "def main():" in content
     assert "pyinstaller" in content.lower()
 
